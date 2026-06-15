@@ -1,0 +1,897 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Menu, X, Star, Check, Phone, Mail, MessageCircle, MapPin, Clock, Shield, Zap, DollarSign, ChevronRight, ArrowRight, Instagram, Facebook, Youtube, AlertCircle } from 'lucide-react';
+
+// ─── Validações ───────────────────────────────────────────────
+function validarCPF(cpf) {
+  cpf = cpf.replace(/\D/g, '');
+  if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false;
+  let soma = 0;
+  for (let i = 0; i < 9; i++) soma += parseInt(cpf[i]) * (10 - i);
+  let resto = (soma * 10) % 11;
+  if (resto === 10 || resto === 11) resto = 0;
+  if (resto !== parseInt(cpf[9])) return false;
+  soma = 0;
+  for (let i = 0; i < 10; i++) soma += parseInt(cpf[i]) * (11 - i);
+  resto = (soma * 10) % 11;
+  if (resto === 10 || resto === 11) resto = 0;
+  return resto === parseInt(cpf[10]);
+}
+
+function validarEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function validarTelefone(tel) {
+  return tel.replace(/\D/g, '').length >= 10;
+}
+
+function formatarCPF(valor) {
+  return valor.replace(/\D/g, '').slice(0, 11)
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
+function formatarTelefone(valor) {
+  const nums = valor.replace(/\D/g, '').slice(0, 11);
+  if (nums.length <= 2) return `(${nums}`;
+  if (nums.length <= 7) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
+  if (nums.length <= 11) return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
+  return valor;
+}
+
+// ─── Toast ────────────────────────────────────────────────────
+function Toast({ mensagem, tipo, onClose }) {
+  useEffect(() => {
+    const t = setTimeout(onClose, 4000);
+    return () => clearTimeout(t);
+  }, [onClose]);
+
+  const cores = {
+    sucesso: 'bg-green-600',
+    erro: 'bg-red-500',
+    info: 'bg-blue-600',
+  };
+
+  return (
+    <div className={`fixed bottom-6 right-6 z-[100] flex items-center gap-3 px-5 py-4 rounded-xl text-white shadow-2xl ${cores[tipo]} animate-slide-in`}>
+      {tipo === 'sucesso' && <Check size={20} />}
+      {tipo === 'erro' && <AlertCircle size={20} />}
+      <span className="font-medium">{mensagem}</span>
+      <button onClick={onClose} className="ml-2 opacity-70 hover:opacity-100"><X size={16} /></button>
+    </div>
+  );
+}
+
+// ─── Componente de campo com erro ─────────────────────────────
+function Campo({ label, erro, children }) {
+  return (
+    <div className="space-y-1">
+      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
+      {children}
+      {erro && <p className="text-xs text-red-500 flex items-center gap-1"><AlertCircle size={12} />{erro}</p>}
+    </div>
+  );
+}
+
+// ─── Dados ────────────────────────────────────────────────────
+const seguros = [
+  {
+    id: 'auto',
+    nome: 'Seguro Auto',
+    icone: '🚗',
+    descricao: 'Proteção completa para seu veículo',
+    coberturas: ['Colisão', 'Roubo e Furto', 'Responsabilidade Civil', 'Vidros e Retrovisores'],
+    preco: 'a partir de R$ 150/mês',
+  },
+  {
+    id: 'residencial',
+    nome: 'Residencial',
+    icone: '🏠',
+    descricao: 'Segurança para sua casa e família',
+    coberturas: ['Roubo e Furto', 'Incêndio', 'Enchentes', 'Danos Elétricos'],
+    preco: 'a partir de R$ 80/mês',
+  },
+  {
+    id: 'saude',
+    nome: 'Saúde / Dental',
+    icone: '💊',
+    descricao: 'Saúde completa para você e sua família',
+    coberturas: ['Cobertura Nacional', 'Rede Ampla', 'Preventivo', 'Emergência 24h'],
+    preco: 'a partir de R$ 120/mês',
+  },
+  {
+    id: 'empresarial',
+    nome: 'Empresarial',
+    icone: '🏢',
+    descricao: 'Proteção sob medida para sua empresa',
+    coberturas: ['Responsabilidade Civil', 'Patrimônio', 'Indenizações', 'Lucros Cessantes'],
+    preco: 'Cotação personalizada',
+  },
+  {
+    id: 'viagem',
+    nome: 'Viagem',
+    icone: '✈️',
+    descricao: 'Viaje com total tranquilidade',
+    coberturas: ['Cobertura Internacional', 'Assistência 24h', 'Bagagem', 'Cancelamento'],
+    preco: 'a partir de R$ 50/viagem',
+  },
+];
+
+const depoimentos = [
+  {
+    nome: 'Mariana Silva',
+    profissao: 'Executiva',
+    iniciais: 'MS',
+    cor: 'bg-blue-100 text-blue-700',
+    texto: 'Processo rápido e muito fácil! Aprovei em poucos minutos e o atendimento foi excelente.',
+    estrelas: 5,
+    anos: '3 anos cliente',
+  },
+  {
+    nome: 'Carlos Ferreira',
+    profissao: 'Empresário',
+    iniciais: 'CF',
+    cor: 'bg-green-100 text-green-700',
+    texto: 'Cotação honesta e sem surpresas. Melhor corretora de Belo Horizonte que já conheci!',
+    estrelas: 5,
+    anos: '5 anos cliente',
+  },
+  {
+    nome: 'Juliana Alves',
+    profissao: 'Professora',
+    iniciais: 'JA',
+    cor: 'bg-orange-100 text-orange-700',
+    texto: 'Chamei o sinistro e em 2 dias meu carro estava consertado! Muito satisfeita.',
+    estrelas: 5,
+    anos: '4 anos cliente',
+  },
+];
+
+// ─── App principal ────────────────────────────────────────────
+export default function FronteiraSeguros() {
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [cotacaoAberta, setCotacaoAberta] = useState(false);
+  const [cotacaoStep, setCotacaoStep] = useState(0);
+  const [cotacaoEnviada, setCotacaoEnviada] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [erros, setErros] = useState({});
+  const [contatoEnviando, setContatoEnviando] = useState(false);
+  const [contatoForm, setContatoForm] = useState({ nome: '', email: '', mensagem: '' });
+  const [contatoErros, setContatoErros] = useState({});
+
+  const [formData, setFormData] = useState({
+    tipoSeguro: '',
+    nome: '',
+    cpf: '',
+    email: '',
+    telefone: '',
+    detalhes: {},
+  });
+
+  const scrollPara = (id) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    setMenuAberto(false);
+  };
+
+  const mostrarToast = (mensagem, tipo = 'sucesso') => {
+    setToast({ mensagem, tipo });
+  };
+
+  // Validação do passo 1 (dados pessoais)
+  const validarPasso1 = () => {
+    const novosErros = {};
+    if (!formData.nome.trim()) novosErros.nome = 'Nome é obrigatório';
+    if (!validarCPF(formData.cpf)) novosErros.cpf = 'CPF inválido';
+    if (!validarEmail(formData.email)) novosErros.email = 'E-mail inválido';
+    if (!validarTelefone(formData.telefone)) novosErros.telefone = 'Telefone inválido';
+    setErros(novosErros);
+    return Object.keys(novosErros).length === 0;
+  };
+
+  const proximoStep = () => {
+    if (cotacaoStep === 1 && !validarPasso1()) return;
+    if (cotacaoStep < 3) setCotacaoStep(s => s + 1);
+  };
+
+  const passoAnterior = () => {
+    setErros({});
+    if (cotacaoStep > 0) setCotacaoStep(s => s - 1);
+  };
+
+  const finalizarCotacao = () => {
+    setCotacaoEnviada(true);
+    setTimeout(() => {
+      setCotacaoAberta(false);
+      setCotacaoEnviada(false);
+      setCotacaoStep(0);
+      setFormData({ tipoSeguro: '', nome: '', cpf: '', email: '', telefone: '', detalhes: {} });
+      mostrarToast('Cotação enviada! Entraremos em contato em breve.');
+    }, 2500);
+  };
+
+  const handleInput = (e) => {
+    const { name, value } = e.target;
+    let v = value;
+    if (name === 'cpf') v = formatarCPF(value);
+    if (name === 'telefone') v = formatarTelefone(value);
+    setFormData(p => ({ ...p, [name]: v }));
+    if (erros[name]) setErros(p => ({ ...p, [name]: '' }));
+  };
+
+  const handleDetalhes = (e) => {
+    const { name, value } = e.target;
+    setFormData(p => ({ ...p, detalhes: { ...p.detalhes, [name]: value } }));
+  };
+
+  const enviarContato = (e) => {
+    e.preventDefault();
+    const errs = {};
+    if (!contatoForm.nome.trim()) errs.nome = 'Nome é obrigatório';
+    if (!validarEmail(contatoForm.email)) errs.email = 'E-mail inválido';
+    if (!contatoForm.mensagem.trim()) errs.mensagem = 'Mensagem é obrigatória';
+    setContatoErros(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setContatoEnviando(true);
+    setTimeout(() => {
+      setContatoEnviando(false);
+      setContatoForm({ nome: '', email: '', mensagem: '' });
+      mostrarToast('Mensagem enviada com sucesso! Em breve retornamos.');
+    }, 1500);
+  };
+
+  const renderDetalhes = () => {
+    const cls = 'w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200 bg-white text-sm';
+    switch (formData.tipoSeguro) {
+      case 'auto':
+        return (
+          <div className="space-y-3">
+            <input className={cls} type="text" name="marca" placeholder="Marca (ex: Toyota)" onChange={handleDetalhes} />
+            <input className={cls} type="text" name="modelo" placeholder="Modelo (ex: Corolla)" onChange={handleDetalhes} />
+            <input className={cls} type="text" name="ano" placeholder="Ano de fabricação" onChange={handleDetalhes} />
+            <select className={cls} name="uso" onChange={handleDetalhes}>
+              <option value="">Uso do veículo</option>
+              <option value="lazer">Lazer / Passeio</option>
+              <option value="trabalho">Trabalho</option>
+              <option value="aplicativo">Aplicativo (Uber, etc.)</option>
+            </select>
+          </div>
+        );
+      case 'residencial':
+        return (
+          <div className="space-y-3">
+            <select className={cls} name="tipo" onChange={handleDetalhes}>
+              <option value="">Tipo de imóvel</option>
+              <option value="casa">Casa</option>
+              <option value="apartamento">Apartamento</option>
+              <option value="comercial">Sala Comercial</option>
+            </select>
+            <input className={cls} type="text" name="bairro" placeholder="Bairro / Região em BH" onChange={handleDetalhes} />
+            <input className={cls} type="text" name="valor" placeholder="Valor estimado do imóvel (R$)" onChange={handleDetalhes} />
+          </div>
+        );
+      case 'saude':
+        return (
+          <div className="space-y-3">
+            <input className={cls} type="number" name="idade" placeholder="Sua idade" onChange={handleDetalhes} />
+            <select className={cls} name="cobertura" onChange={handleDetalhes}>
+              <option value="">Tipo de plano</option>
+              <option value="individual">Individual</option>
+              <option value="casal">Casal</option>
+              <option value="familia">Família</option>
+            </select>
+            <select className={cls} name="abrangencia" onChange={handleDetalhes}>
+              <option value="">Abrangência</option>
+              <option value="municipal">Municipal</option>
+              <option value="estadual">Estadual</option>
+              <option value="nacional">Nacional</option>
+            </select>
+          </div>
+        );
+      case 'empresarial':
+        return (
+          <div className="space-y-3">
+            <input className={cls} type="text" name="ramo" placeholder="Ramo de atividade" onChange={handleDetalhes} />
+            <input className={cls} type="text" name="funcionarios" placeholder="Nº de funcionários" onChange={handleDetalhes} />
+            <input className={cls} type="text" name="faturamento" placeholder="Faturamento anual estimado" onChange={handleDetalhes} />
+          </div>
+        );
+      case 'viagem':
+        return (
+          <div className="space-y-3">
+            <input className={cls} type="text" name="destino" placeholder="Destino da viagem" onChange={handleDetalhes} />
+            <input className={cls} type="date" name="saida" onChange={handleDetalhes} />
+            <input className={cls} type="date" name="retorno" onChange={handleDetalhes} />
+            <input className={cls} type="number" name="viajantes" placeholder="Nº de viajantes" onChange={handleDetalhes} />
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const inputCls = (campo) =>
+    `w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-1 text-sm ${
+      erros[campo]
+        ? 'border-red-400 focus:border-red-400 focus:ring-red-100'
+        : 'border-gray-200 focus:border-blue-500 focus:ring-blue-200'
+    }`;
+
+  return (
+    <div className="w-full bg-white text-gray-900 overflow-x-hidden">
+      <style>{`
+        @keyframes slide-in {
+          from { transform: translateX(120%); opacity: 0; }
+          to { transform: translateX(0); opacity: 1; }
+        }
+        .animate-slide-in { animation: slide-in 0.3s ease; }
+        @keyframes fade-scale {
+          from { transform: scale(0.95); opacity: 0; }
+          to { transform: scale(1); opacity: 1; }
+        }
+        .animate-fade-scale { animation: fade-scale 0.25s ease; }
+        .card-seguro:hover { transform: translateY(-4px); box-shadow: 0 12px 32px rgba(0,0,0,0.10); }
+        .card-seguro { transition: transform 0.2s, box-shadow 0.2s; }
+      `}</style>
+
+      {/* ── HEADER ───────────────────────────────────── */}
+      <header className="fixed top-0 left-0 right-0 bg-white/95 backdrop-blur shadow-sm z-50 border-b border-gray-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+          <button onClick={() => scrollPara('home')} className="flex items-center">
+            <img
+              src="data:image/jpeg;base64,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tP5o8ScxxeXZHjMzyuriMVnFGlOOGhgqMsTiamJmpRpUKNKEKlSrUr1bQjSox9pKrUjCmpOMlH8J/+C4f/BYl/iN4g8Yfs6fsf+MLD/hV2mTXfhP4n/GXR5Y9Xt/HWoqrWmo+E/A02pWs9jfeD9Pb7RZa34iNtLpeqapbXFlYT6p4cFrqGp/yj3V5LcO0ksjO7ZYszMSzMSSzE9SSTuJ5yTXhz/8AE/jDxU+C/FXij4t/GH4xeK9MsYL3VNXh1L4jeP8AxTc2Fja3Gp6neXEmmXmum3s4gEubl4o1sbB54LaC3tIre1jWNP1U/Yw/4JofF39tW9u9Y0y+0zwD8LdMkkj1Px14js57n+0biI/NpHhjR7eeym169Rz5Eolv7LSrCbfHdX4m/wBEP85cO5LW4jzeGXutVpVKlOvWqVVWrVFSnOb5uVz5pOEE27apX03PV+jd9Inib6VXi7w3k+c5hhsHWxU62KxuYZpCc6EqGHpKU4e19jSjUqurVhS5ZK/to0lKLjBT/pq/4JZ/8EUv2dP+CcWhaJrraVpHxe/aNbT1g1r4ya9p0jraS3VkbXVdI+G1jeTSnQfD12lxc2d7ekHW/E8F1KmpzWdg1no1p/SLRX7Hk2T5fw9l9HL8rwtLCYSkv3NOlFRcm/iq1JL3qlWq7ynUqOUpStduyS/1t4c4fyfhTKsNkuRYKhl+W4WCjSo0IqKlK3vVq0t6tap8VWtVlUqTdnKTSSCiiivTPbCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z"
+              alt="Fronteira Corretora de Seguros"
+              className="h-10 w-auto object-contain"
+            />
+          </button>
+
+          <nav className="hidden md:flex gap-6 items-center">
+            {['home', 'seguros', 'depoimentos', 'contato'].map((id) => (
+              <button
+                key={id}
+                onClick={() => scrollPara(id)}
+                className="text-sm text-gray-500 hover:text-blue-600 transition font-medium capitalize"
+              >
+                {id === 'home' ? 'Início' : id.charAt(0).toUpperCase() + id.slice(1)}
+              </button>
+            ))}
+            <button
+              onClick={() => { setCotacaoAberta(true); setCotacaoStep(0); }}
+              className="px-5 py-2 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-lg font-semibold text-sm hover:shadow-md hover:scale-105 transition-all"
+            >
+              Cotar Agora
+            </button>
+          </nav>
+
+          <button className="md:hidden p-2" onClick={() => setMenuAberto(!menuAberto)} aria-label="Menu">
+            {menuAberto ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
+
+        {menuAberto && (
+          <div className="md:hidden bg-white border-t border-gray-100 px-4 pb-4 space-y-1">
+            {['home', 'seguros', 'depoimentos', 'contato'].map((id) => (
+              <button
+                key={id}
+                onClick={() => scrollPara(id)}
+                className="block w-full text-left py-3 px-2 text-gray-600 hover:text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition capitalize"
+              >
+                {id === 'home' ? 'Início' : id.charAt(0).toUpperCase() + id.slice(1)}
+              </button>
+            ))}
+            <button
+              onClick={() => { setCotacaoAberta(true); setMenuAberto(false); }}
+              className="w-full mt-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-lg font-semibold text-sm"
+            >
+              Cotar Agora
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* ── HERO ─────────────────────────────────────── */}
+      <section id="home" className="pt-28 pb-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-blue-50 via-white to-green-50 min-h-screen flex items-center">
+        <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-12 items-center">
+          <div className="space-y-7">
+            <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-700 font-medium">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+              Atendendo em Belo Horizonte e região
+            </div>
+            <h1 className="text-5xl sm:text-6xl font-black text-gray-900 leading-tight">
+              Proteção Sem{' '}
+              <span className="bg-gradient-to-r from-blue-600 to-green-500 bg-clip-text text-transparent">
+                Limites
+              </span>
+            </h1>
+            <p className="text-xl text-gray-500 leading-relaxed">
+              Seguros inteligentes e cotação 100% online. Escolha a melhor cobertura em poucos minutos, sem burocracia.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={() => { setCotacaoAberta(true); setCotacaoStep(0); }}
+                className="px-8 py-3.5 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-xl font-bold hover:shadow-lg hover:scale-105 transition-all flex items-center justify-center gap-2 text-base"
+              >
+                🎯 Cotar Agora <ArrowRight size={18} />
+              </button>
+              <a
+                href="https://wa.me/5531973033038"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-8 py-3.5 border-2 border-green-500 text-green-600 rounded-xl font-bold hover:bg-green-50 transition flex items-center justify-center gap-2 text-base"
+              >
+                <MessageCircle size={18} /> WhatsApp
+              </a>
+            </div>
+            <div className="flex flex-wrap gap-5 text-sm text-gray-500 pt-2">
+              {['100% Online', 'Sem Burocracia', 'Resposta em 2 min'].map(item => (
+                <div key={item} className="flex items-center gap-1.5">
+                  <Check size={16} className="text-green-500" /> {item}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="hidden md:flex flex-col items-center justify-center">
+            <div className="select-none drop-shadow-xl p-8 bg-white rounded-3xl shadow-2xl border border-gray-100">
+              <img
+                src="data:image/jpeg;base64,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"
+                alt="Fronteira Corretora de Seguros"
+                className="h-28 w-auto object-contain"
+              />
+            </div>
+            <div className="mt-4 flex gap-3">
+              {['Porto Seguro', 'Allianz', 'SulAmérica', 'Bradesco Seguros'].map(seg => (
+                <span key={seg} className="text-xs bg-white border border-gray-200 rounded-full px-3 py-1 text-gray-500 shadow-sm">{seg}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── DIFERENCIAIS ─────────────────────────────── */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
+        <div className="max-w-6xl mx-auto">
+          <h2 className="text-4xl font-black text-center mb-4">Por Que Escolher a Fronteira?</h2>
+          <p className="text-gray-500 text-center mb-16 max-w-xl mx-auto">Mais de 10 anos protegendo famílias e empresas em Minas Gerais.</p>
+          <div className="grid md:grid-cols-3 gap-6">
+            {[
+              { icon: <Zap size={36} className="text-blue-600" />, titulo: 'Rápido', desc: 'Cotação em 2 minutos. Resultado imediato, sem esperas.', bg: 'from-blue-50 to-blue-100' },
+              { icon: <Shield size={36} className="text-green-600" />, titulo: 'Confiável', desc: 'Parceiros das maiores seguradoras do Brasil. Solidez garantida.', bg: 'from-green-50 to-green-100' },
+              { icon: <DollarSign size={36} className="text-orange-500" />, titulo: 'Econômico', desc: 'Melhores preços do mercado. Sem taxas ou custos ocultos.', bg: 'from-orange-50 to-orange-100' },
+            ].map(({ icon, titulo, desc, bg }) => (
+              <div key={titulo} className={`p-8 bg-gradient-to-br ${bg} rounded-2xl text-center hover:shadow-lg transition-shadow`}>
+                <div className="flex justify-center mb-4">{icon}</div>
+                <h3 className="text-xl font-bold mb-2">{titulo}</h3>
+                <p className="text-gray-600 text-sm">{desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── SEGUROS ──────────────────────────────────── */}
+      <section id="seguros" className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
+        <div className="max-w-6xl mx-auto">
+          <h2 className="text-4xl font-black text-center mb-4">Nossos Seguros</h2>
+          <p className="text-gray-500 text-center mb-16 max-w-xl mx-auto">Cobertura personalizada para cada fase da sua vida.</p>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {seguros.map(seguro => (
+              <div key={seguro.id} className="card-seguro bg-white p-8 rounded-2xl border border-gray-100 shadow-sm">
+                <div className="text-5xl mb-4">{seguro.icone}</div>
+                <h3 className="text-xl font-bold mb-1">{seguro.nome}</h3>
+                <p className="text-gray-500 text-sm mb-5">{seguro.descricao}</p>
+                <ul className="space-y-2 mb-6">
+                  {seguro.coberturas.map(c => (
+                    <li key={c} className="flex items-center gap-2 text-sm text-gray-700">
+                      <Check size={14} className="text-green-500 flex-shrink-0" /> {c}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-blue-600 font-semibold text-sm mb-5">{seguro.preco}</p>
+                <button
+                  onClick={() => { setFormData(p => ({ ...p, tipoSeguro: seguro.id })); setCotacaoAberta(true); setCotacaoStep(1); }}
+                  className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-xl font-semibold text-sm hover:shadow-md hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
+                >
+                  Cotar {seguro.nome} <ChevronRight size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── COMO FUNCIONA ─────────────────────────────── */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
+        <div className="max-w-5xl mx-auto">
+          <h2 className="text-4xl font-black text-center mb-4">Como Funciona</h2>
+          <p className="text-gray-500 text-center mb-16">Do clique à apólice em menos de 3 minutos.</p>
+          <div className="grid md:grid-cols-4 gap-6 relative">
+            {[
+              { n: '1', t: 'Escolha', d: 'Selecione o tipo de seguro que precisa' },
+              { n: '2', t: 'Preencha', d: 'Informe seus dados e detalhes do bem' },
+              { n: '3', t: 'Receba', d: 'Nossa equipe envia as melhores opções' },
+              { n: '4', t: 'Contrate', d: 'Assine digitalmente e pronto!' },
+            ].map((p, i) => (
+              <div key={i} className="relative text-center">
+                <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-gradient-to-r from-blue-600 to-green-500 text-white flex items-center justify-center text-xl font-black shadow-lg">
+                  {p.n}
+                </div>
+                <h3 className="font-bold mb-1">{p.t}</h3>
+                <p className="text-sm text-gray-500">{p.d}</p>
+                {i < 3 && (
+                  <div className="hidden md:block absolute top-7 left-[calc(50%+28px)] w-[calc(100%-56px)] border-t-2 border-dashed border-gray-200" />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── NÚMEROS ──────────────────────────────────── */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-r from-blue-600 to-green-500 text-white">
+        <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+          {[
+            { v: '10+', l: 'Anos no mercado' },
+            { v: '500+', l: 'Clientes protegidos' },
+            { v: '99%', l: 'Índice de satisfação' },
+            { v: '24h', l: 'Suporte disponível' },
+          ].map(({ v, l }) => (
+            <div key={l}>
+              <div className="text-4xl font-black mb-1">{v}</div>
+              <p className="text-blue-100 text-sm">{l}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── DEPOIMENTOS ──────────────────────────────── */}
+      <section id="depoimentos" className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
+        <div className="max-w-6xl mx-auto">
+          <h2 className="text-4xl font-black text-center mb-4">O Que Nossos Clientes Dizem</h2>
+          <p className="text-gray-500 text-center mb-16">Avaliações reais de quem já conta com a Fronteira.</p>
+          <div className="grid md:grid-cols-3 gap-6">
+            {depoimentos.map((d, i) => (
+              <div key={i} className="bg-white p-8 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                <div className="flex items-center gap-4 mb-5">
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold ${d.cor}`}>
+                    {d.iniciais}
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm">{d.nome}</p>
+                    <p className="text-xs text-gray-400">{d.profissao}</p>
+                  </div>
+                </div>
+                <div className="flex gap-0.5 mb-3">
+                  {[...Array(d.estrelas)].map((_, j) => (
+                    <Star key={j} size={14} className="fill-yellow-400 text-yellow-400" />
+                  ))}
+                </div>
+                <p className="text-gray-600 text-sm leading-relaxed mb-4">"{d.texto}"</p>
+                <p className="text-xs text-gray-400">{d.anos}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CLUBE DE VANTAGENS ────────────────────────── */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white">
+        <div className="max-w-4xl mx-auto bg-gradient-to-r from-blue-600 to-green-500 text-white p-12 rounded-3xl shadow-xl">
+          <div className="flex items-start gap-4 mb-8">
+            <span className="text-4xl">🎖️</span>
+            <div>
+              <h2 className="text-3xl font-black mb-1">Clube de Vantagens Fronteira</h2>
+              <p className="text-blue-100 text-sm">Benefícios exclusivos para clientes da corretora.</p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4 mb-8">
+            {[
+              'Desconto de 10% em farmácias e restaurantes parceiros',
+              'Atendimento prioritário 24 horas por dia, 7 dias por semana',
+              'Indicação premiada: até R$ 500 por cliente indicado',
+              'Desconto especial ao contratar múltiplos seguros',
+              'App exclusivo com acesso rápido às suas apólices',
+            ].map(item => (
+              <div key={item} className="flex items-start gap-3 bg-white/10 rounded-xl p-4 text-sm">
+                <Check size={16} className="flex-shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={() => { setCotacaoAberta(true); setCotacaoStep(0); }}
+            className="px-8 py-3.5 bg-white text-blue-600 font-bold rounded-xl hover:bg-blue-50 transition hover:scale-105 shadow-md"
+          >
+            Cadastre-se Gratuitamente →
+          </button>
+        </div>
+      </section>
+
+      {/* ── CONTATO ──────────────────────────────────── */}
+      <section id="contato" className="py-20 px-4 sm:px-6 lg:px-8 bg-gray-50">
+        <div className="max-w-4xl mx-auto">
+          <h2 className="text-4xl font-black text-center mb-4">Entre em Contato</h2>
+          <p className="text-gray-500 text-center mb-16">Estamos prontos para atender você.</p>
+          <div className="grid md:grid-cols-2 gap-12">
+            <div className="space-y-7">
+              {[
+                { icon: <Phone size={24} className="text-blue-600" />, titulo: 'Telefone', valor: '(31) 97303-3038', href: 'tel:+5531973033038' },
+                { icon: <Mail size={24} className="text-green-600" />, titulo: 'E-mail', valor: 'atendimento@fronteiraseguros.com.br', href: 'mailto:atendimento@fronteiraseguros.com.br' },
+                { icon: <MessageCircle size={24} className="text-green-500" />, titulo: 'WhatsApp', valor: '(31) 97303-3038', href: 'https://wa.me/5531973033038' },
+                { icon: <MapPin size={24} className="text-red-500" />, titulo: 'Endereço', valor: 'Belo Horizonte — MG', href: null },
+                { icon: <Clock size={24} className="text-orange-500" />, titulo: 'Horário', valor: 'Seg–Sex: 8h–18h | Sáb: 8h–13h', href: null },
+              ].map(({ icon, titulo, valor, href }) => (
+                <div key={titulo} className="flex gap-4 items-start">
+                  <div className="w-10 h-10 rounded-xl bg-white border border-gray-100 flex items-center justify-center shadow-sm flex-shrink-0">
+                    {icon}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-sm">{titulo}</p>
+                    {href ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-500 text-sm hover:text-blue-600 transition">{valor}</a>
+                    ) : (
+                      <p className="text-gray-500 text-sm">{valor}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
+              <h3 className="text-xl font-bold mb-6">Enviar Mensagem</h3>
+              <form onSubmit={enviarContato} className="space-y-4" noValidate>
+                <Campo erro={contatoErros.nome}>
+                  <input
+                    type="text"
+                    placeholder="Seu Nome"
+                    value={contatoForm.nome}
+                    onChange={e => { setContatoForm(p => ({ ...p, nome: e.target.value })); setContatoErros(p => ({ ...p, nome: '' })); }}
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-1 text-sm ${contatoErros.nome ? 'border-red-400 focus:ring-red-100' : 'border-gray-200 focus:border-blue-500 focus:ring-blue-200'}`}
+                  />
+                </Campo>
+                <Campo erro={contatoErros.email}>
+                  <input
+                    type="email"
+                    placeholder="Seu E-mail"
+                    value={contatoForm.email}
+                    onChange={e => { setContatoForm(p => ({ ...p, email: e.target.value })); setContatoErros(p => ({ ...p, email: '' })); }}
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-1 text-sm ${contatoErros.email ? 'border-red-400 focus:ring-red-100' : 'border-gray-200 focus:border-blue-500 focus:ring-blue-200'}`}
+                  />
+                </Campo>
+                <Campo erro={contatoErros.mensagem}>
+                  <textarea
+                    placeholder="Sua Mensagem"
+                    rows={4}
+                    value={contatoForm.mensagem}
+                    onChange={e => { setContatoForm(p => ({ ...p, mensagem: e.target.value })); setContatoErros(p => ({ ...p, mensagem: '' })); }}
+                    className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-1 text-sm resize-none ${contatoErros.mensagem ? 'border-red-400 focus:ring-red-100' : 'border-gray-200 focus:border-blue-500 focus:ring-blue-200'}`}
+                  />
+                </Campo>
+                <button
+                  type="submit"
+                  disabled={contatoEnviando}
+                  className="w-full py-3 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-xl font-semibold hover:shadow-md transition disabled:opacity-60"
+                >
+                  {contatoEnviando ? 'Enviando…' : 'Enviar Mensagem'}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── FOOTER ───────────────────────────────────── */}
+      <footer className="bg-gray-900 text-gray-400 py-14 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-6xl mx-auto">
+          <div className="grid md:grid-cols-4 gap-10 mb-10">
+            <div className="md:col-span-1">
+              <div className="mb-4">
+                <img
+                  src="data:image/jpeg;base64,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"
+                  alt="Fronteira Corretora de Seguros"
+                  className="h-10 w-auto object-contain brightness-0 invert"
+                />
+              </div>
+              <p className="text-sm leading-relaxed">Corretora independente com foco em oferecer o melhor custo-benefício para cada cliente.</p>
+            </div>
+            <div>
+              <h4 className="font-bold text-white mb-4 text-sm">Empresa</h4>
+              <ul className="space-y-2 text-sm">
+                <li><a href="#" className="hover:text-white transition">Sobre Nós</a></li>
+                <li><a href="#" className="hover:text-white transition">Blog</a></li>
+                <li><a href="#" className="hover:text-white transition">Trabalhe Conosco</a></li>
+              </ul>
+            </div>
+            <div>
+              <h4 className="font-bold text-white mb-4 text-sm">Seguros</h4>
+              <ul className="space-y-2 text-sm">
+                {seguros.map(s => (
+                  <li key={s.id}><button onClick={() => scrollPara('seguros')} className="hover:text-white transition">{s.nome}</button></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="font-bold text-white mb-4 text-sm">Legal</h4>
+              <ul className="space-y-2 text-sm mb-6">
+                <li><a href="#" className="hover:text-white transition">Termos de Uso</a></li>
+                <li><a href="#" className="hover:text-white transition">Política de Privacidade</a></li>
+                <li><a href="#" className="hover:text-white transition">LGPD</a></li>
+              </ul>
+              <h4 className="font-bold text-white mb-3 text-sm">Siga-nos</h4>
+              <div className="flex gap-3">
+                <a href="#" className="w-8 h-8 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-blue-700 transition" aria-label="Facebook"><Facebook size={16} /></a>
+                <a href="#" className="w-8 h-8 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-pink-600 transition" aria-label="Instagram"><Instagram size={16} /></a>
+                <a href="#" className="w-8 h-8 bg-gray-800 rounded-lg flex items-center justify-center hover:bg-red-600 transition" aria-label="YouTube"><Youtube size={16} /></a>
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-gray-800 pt-8 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
+            <p>© 2025 Fronteira Corretora de Seguros Ltda. Todos os direitos reservados.</p>
+            <p className="text-gray-500">CNPJ: [Preencher] · Belo Horizonte — MG · SUSEP: [Preencher]</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* ── MODAL COTAÇÃO ─────────────────────────────── */}
+      {cotacaoAberta && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={(e) => { if (e.target === e.currentTarget) { setCotacaoAberta(false); setCotacaoStep(0); } }}
+        >
+          <div className="bg-white rounded-2xl w-full max-w-md p-8 max-h-[92vh] overflow-y-auto animate-fade-scale shadow-2xl">
+            {cotacaoEnviada ? (
+              <div className="text-center py-8">
+                <div className="text-7xl mb-5">🎉</div>
+                <h2 className="text-2xl font-black mb-2">Cotação enviada!</h2>
+                <p className="text-gray-500">Nossa equipe entrará em contato em breve com as melhores opções para você.</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex justify-between items-center mb-6">
+                  <div>
+                    <h2 className="text-xl font-black">Cotação Online</h2>
+                    <p className="text-xs text-gray-400 mt-0.5">Passo {cotacaoStep + 1} de 4</p>
+                  </div>
+                  <button
+                    onClick={() => { setCotacaoAberta(false); setCotacaoStep(0); setErros({}); }}
+                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition text-gray-500"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {/* Barra de progresso */}
+                <div className="flex gap-1.5 mb-7">
+                  {[0, 1, 2, 3].map(i => (
+                    <div
+                      key={i}
+                      className={`h-1.5 flex-1 rounded-full transition-all ${i <= cotacaoStep ? 'bg-gradient-to-r from-blue-600 to-green-500' : 'bg-gray-200'}`}
+                    />
+                  ))}
+                </div>
+
+                {/* Passo 0: Tipo */}
+                {cotacaoStep === 0 && (
+                  <div className="space-y-4">
+                    <h3 className="font-bold">Qual tipo de seguro?</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {seguros.map(s => (
+                        <button
+                          key={s.id}
+                          onClick={() => { setFormData(p => ({ ...p, tipoSeguro: s.id })); setCotacaoStep(1); }}
+                          className={`p-4 border-2 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition text-center ${formData.tipoSeguro === s.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}
+                        >
+                          <div className="text-2xl mb-1">{s.icone}</div>
+                          <div className="text-xs font-semibold text-gray-700">{s.nome}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Passo 1: Dados */}
+                {cotacaoStep === 1 && (
+                  <div className="space-y-4">
+                    <h3 className="font-bold">Seus dados</h3>
+                    <Campo erro={erros.nome}>
+                      <input className={inputCls('nome')} type="text" name="nome" placeholder="Nome completo *" value={formData.nome} onChange={handleInput} />
+                    </Campo>
+                    <Campo erro={erros.cpf}>
+                      <input className={inputCls('cpf')} type="text" name="cpf" placeholder="CPF *" value={formData.cpf} onChange={handleInput} />
+                    </Campo>
+                    <Campo erro={erros.email}>
+                      <input className={inputCls('email')} type="email" name="email" placeholder="E-mail *" value={formData.email} onChange={handleInput} />
+                    </Campo>
+                    <Campo erro={erros.telefone}>
+                      <input className={inputCls('telefone')} type="tel" name="telefone" placeholder="Telefone / WhatsApp *" value={formData.telefone} onChange={handleInput} />
+                    </Campo>
+                    <p className="text-xs text-gray-400">* Campos obrigatórios. Seus dados são protegidos pela LGPD.</p>
+                  </div>
+                )}
+
+                {/* Passo 2: Detalhes */}
+                {cotacaoStep === 2 && (
+                  <div className="space-y-4">
+                    <h3 className="font-bold">Detalhes do seguro</h3>
+                    {renderDetalhes() || <p className="text-gray-500 text-sm">Nenhum campo adicional necessário para este tipo de seguro.</p>}
+                  </div>
+                )}
+
+                {/* Passo 3: Resumo */}
+                {cotacaoStep === 3 && (
+                  <div className="space-y-4">
+                    <h3 className="font-bold">Revisar e confirmar</h3>
+                    <div className="bg-gray-50 rounded-xl p-5 space-y-3 text-sm border border-gray-100">
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Seguro</span>
+                        <span className="font-semibold">{seguros.find(s => s.id === formData.tipoSeguro)?.nome}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Nome</span>
+                        <span className="font-semibold">{formData.nome}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">CPF</span>
+                        <span className="font-semibold">{formData.cpf}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">E-mail</span>
+                        <span className="font-semibold text-xs break-all">{formData.email}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Telefone</span>
+                        <span className="font-semibold">{formData.telefone}</span>
+                      </div>
+                    </div>
+                    <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm text-blue-700 flex gap-2">
+                      <Check size={16} className="flex-shrink-0 mt-0.5" />
+                      Entraremos em contato em até 2 horas úteis com as melhores opções!
+                    </div>
+                  </div>
+                )}
+
+                {/* Botões */}
+                <div className="flex gap-3 mt-8">
+                  {cotacaoStep > 0 && (
+                    <button
+                      onClick={passoAnterior}
+                      className="px-5 py-2.5 border-2 border-gray-200 rounded-xl font-semibold text-sm hover:bg-gray-50 transition text-gray-600"
+                    >
+                      Voltar
+                    </button>
+                  )}
+                  {cotacaoStep < 3 ? (
+                    cotacaoStep > 0 && (
+                      <button
+                        onClick={proximoStep}
+                        className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-xl font-semibold text-sm hover:shadow-md transition"
+                      >
+                        Próximo →
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      onClick={finalizarCotacao}
+                      className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-green-500 text-white rounded-xl font-bold text-sm hover:shadow-md transition"
+                    >
+                      ✓ Enviar Cotação
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── TOAST ────────────────────────────────────── */}
+      {toast && (
+        <Toast
+          mensagem={toast.mensagem}
+          tipo={toast.tipo || 'sucesso'}
+          onClose={() => setToast(null)}
+        />
+      )}
+    </div>
+  );
+}
